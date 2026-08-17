@@ -8,7 +8,7 @@ import {Hooks} from "v4-core/libraries/Hooks.sol";
 import {PoolKey} from "v4-core/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/types/PoolId.sol";
 import {Currency} from "v4-core/types/Currency.sol";
-import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
+import {BalanceDelta, toBalanceDelta} from "v4-core/types/BalanceDelta.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "v4-core/types/BeforeSwapDelta.sol";
 import {LPFeeLibrary} from "v4-core/libraries/LPFeeLibrary.sol";
 import {IUnlockCallback} from "v4-core/interfaces/callback/IUnlockCallback.sol";
@@ -19,18 +19,36 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 /// @notice A Uniswap v4 hook wiring am-AMM's auction-managed fee mechanism (see AmAmmAuction.sol
 /// for the mechanism and its rent-velocity throttle) into beforeSwap. Pools must be initialized
 /// with the dynamic-fee flag; when there's no active manager, `defaultFee` applies.
+///
+/// Also implements withdrawal-fee protection (am-AMM paper, Appendix B): while a manager is
+/// active, LPs pay a small fee to the manager on removal, so they can't strategically withdraw
+/// the instant they see volatility land but before the manager has a chance to arbitrage the
+/// pool back to true price. The paper derives a specific rate, `1 - 2*sqrt(fcap)/(1+fcap)`, but
+/// our own derivation of that formula does not reproduce the paper's own worked example (it
+/// gives ~80% for a 1% fee cap, not the ~0.0001% / $12.38-on-$1M their text states) — given the
+/// PDF-extraction issues we've already hit reading this paper, we don't trust our reconstruction
+/// of that constant enough to hardcode it into a fee that moves real funds. So `withdrawalFeeBps`
+/// is an explicit, configurable parameter instead: same protective mechanism the paper describes,
+/// without importing a formula we can't independently verify.
 contract TurnstileHook is BaseHook, AmAmmAuction, IUnlockCallback {
     using PoolIdLibrary for PoolKey;
     using SafeERC20 for IERC20;
 
     /// @notice fee applied when no manager is currently active for a pool
     uint24 public immutable defaultFee;
+    /// @notice fee, in bps, an LP pays to the active manager on liquidity removal
+    uint16 public immutable withdrawalFeeBps;
 
-    constructor(IPoolManager _poolManager, uint48 _K, uint24 _maxFee, uint256 _cooldownWindow, uint24 _defaultFee)
-        BaseHook(_poolManager)
-        AmAmmAuction(_K, _maxFee, _cooldownWindow)
-    {
+    constructor(
+        IPoolManager _poolManager,
+        uint48 _K,
+        uint24 _maxFee,
+        uint256 _cooldownWindow,
+        uint24 _defaultFee,
+        uint16 _withdrawalFeeBps
+    ) BaseHook(_poolManager) AmAmmAuction(_K, _maxFee, _cooldownWindow) {
         defaultFee = _defaultFee;
+        withdrawalFeeBps = _withdrawalFeeBps;
     }
 
     function getHookPermissions() public pure override returns (Hooks.Permissions memory) {
@@ -40,7 +58,7 @@ contract TurnstileHook is BaseHook, AmAmmAuction, IUnlockCallback {
             beforeAddLiquidity: false,
             afterAddLiquidity: false,
             beforeRemoveLiquidity: false,
-            afterRemoveLiquidity: false,
+            afterRemoveLiquidity: true,
             beforeSwap: true,
             afterSwap: false,
             beforeDonate: false,
@@ -48,7 +66,7 @@ contract TurnstileHook is BaseHook, AmAmmAuction, IUnlockCallback {
             beforeSwapReturnDelta: false,
             afterSwapReturnDelta: false,
             afterAddLiquidityReturnDelta: false,
-            afterRemoveLiquidityReturnDelta: false
+            afterRemoveLiquidityReturnDelta: true
         });
     }
 
@@ -66,6 +84,35 @@ contract TurnstileHook is BaseHook, AmAmmAuction, IUnlockCallback {
         uint24 feeWithOverride = fee | LPFeeLibrary.OVERRIDE_FEE_FLAG;
 
         return (this.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, feeWithOverride);
+    }
+
+    /// @dev Charges the withdrawal fee to the current manager, if one is active. `delta`'s
+    /// components are the LP's principal + fees owed (positive, per IHooks) — we take a bps cut
+    /// of each and return it as a positive BalanceDelta, which reduces what the LP actually
+    /// receives by that amount. No manager, no fee: there's no one this protects.
+    function _afterRemoveLiquidity(
+        address,
+        PoolKey calldata key,
+        IPoolManager.ModifyLiquidityParams calldata,
+        BalanceDelta delta,
+        BalanceDelta,
+        bytes calldata
+    ) internal override returns (bytes4, BalanceDelta) {
+        address currentManager = topBid[key.toId()].manager;
+        if (currentManager == address(0) || withdrawalFeeBps == 0) {
+            return (this.afterRemoveLiquidity.selector, BalanceDelta.wrap(0));
+        }
+
+        uint128 amount0 = uint128(delta.amount0() < 0 ? int128(0) : delta.amount0());
+        uint128 amount1 = uint128(delta.amount1() < 0 ? int128(0) : delta.amount1());
+
+        uint128 fee0 = amount0 * withdrawalFeeBps / 10_000;
+        uint128 fee1 = amount1 * withdrawalFeeBps / 10_000;
+
+        if (fee0 > 0) poolManager.take(key.currency0, currentManager, fee0);
+        if (fee1 > 0) poolManager.take(key.currency1, currentManager, fee1);
+
+        return (this.afterRemoveLiquidity.selector, toBalanceDelta(int128(fee0), int128(fee1)));
     }
 
     /// @dev Donates accrued rent to current in-range LPs, denominated in key.currency0. This
