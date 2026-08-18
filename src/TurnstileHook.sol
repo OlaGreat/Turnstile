@@ -8,7 +8,7 @@ import {Hooks} from "v4-core/libraries/Hooks.sol";
 import {PoolKey} from "v4-core/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/types/PoolId.sol";
 import {Currency} from "v4-core/types/Currency.sol";
-import {BalanceDelta, toBalanceDelta} from "v4-core/types/BalanceDelta.sol";
+import {BalanceDelta, BalanceDeltaLibrary, toBalanceDelta} from "v4-core/types/BalanceDelta.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "v4-core/types/BeforeSwapDelta.sol";
 import {LPFeeLibrary} from "v4-core/libraries/LPFeeLibrary.sol";
 import {IUnlockCallback} from "v4-core/interfaces/callback/IUnlockCallback.sol";
@@ -33,6 +33,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 contract TurnstileHook is BaseHook, AmAmmAuction, IUnlockCallback {
     using PoolIdLibrary for PoolKey;
     using SafeERC20 for IERC20;
+    using BalanceDeltaLibrary for BalanceDelta;
 
     /// @notice fee applied when no manager is currently active for a pool
     uint24 public immutable defaultFee;
@@ -115,14 +116,25 @@ contract TurnstileHook is BaseHook, AmAmmAuction, IUnlockCallback {
         return (this.afterRemoveLiquidity.selector, toBalanceDelta(int128(fee0), int128(fee1)));
     }
 
+    error SettlementMismatch(uint256 expected, uint256 actual);
+    error DonateDeltaMismatch(int128 expected, int128 actual);
+
     /// @dev Donates accrued rent to current in-range LPs, denominated in key.currency0. This
     /// contract already holds the tokens (collected as bid deposits), so the debt donate()
-    /// creates is settled immediately within the same unlocked callback.
+    /// creates is settled immediately within the same unlocked callback. Both returned values
+    /// are checked against what we asked for rather than ignored: `donate`'s delta should
+    /// mirror the amount we passed in exactly, and `settle`'s `paid` catches a fee-on-transfer
+    /// currency0 silently underpaying — either mismatch means an assumption about currency0's
+    /// behavior no longer holds, and that should surface immediately, not as accounting drift.
     function _donate(PoolKey memory key, uint256 amount) internal override {
-        poolManager.donate(key, amount, 0, bytes(""));
+        BalanceDelta delta = poolManager.donate(key, amount, 0, bytes(""));
+        int128 expectedDelta = -int128(int256(amount));
+        if (delta.amount0() != expectedDelta) revert DonateDeltaMismatch(expectedDelta, delta.amount0());
+
         poolManager.sync(key.currency0);
         IERC20(Currency.unwrap(key.currency0)).safeTransfer(address(poolManager), amount);
-        poolManager.settle();
+        uint256 paid = poolManager.settle();
+        if (paid != amount) revert SettlementMismatch(amount, paid);
     }
 
     /// @dev Opens a fresh unlock session for top-level calls (bid, setFee, deposit management,

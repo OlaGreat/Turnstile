@@ -63,7 +63,8 @@ abstract contract AmAmmAuction {
     event FeeUpdated(PoolId indexed poolId, uint24 newFee);
     event ManagerExpired(PoolId indexed poolId, address indexed manager);
 
-    /// @notice blocks of delay between a winning bid and it becoming the active manager
+    /// @notice blocks of delay between a winning bid and it becoming the active manager.
+    /// Named to match the am-AMM paper's own notation for this parameter, not a style oversight.
     uint48 public immutable K;
     /// @notice cap on the swap fee a manager may set, in v4's 1e6 units
     uint24 public immutable maxFee;
@@ -134,6 +135,12 @@ abstract contract AmAmmAuction {
     /// @dev Entry point for the concrete hook's `unlockCallback`, called by the PoolManager once
     /// `_unlock` has opened a session. Decodes and dispatches to the actual state-changing logic,
     /// which can now safely call `_donate` (and therefore `poolManager.donate/sync/settle`).
+    /// @dev `sender` throughout this dispatch (and the `_do*` functions it calls) is the
+    /// original external caller's msg.sender, captured and encoded at the top-level bid/setFee/
+    /// topUp/withdraw entry point before `_unlock` was ever invoked. It cannot be spoofed:
+    /// `data` here is exactly what we ourselves passed to `poolManager.unlock`, and PoolManager
+    /// only ever echoes that back to `unlockCallback`, so no third party can substitute a
+    /// different `sender` into `transferFrom`'s `from` argument in `_doBid`/`_doTopUp`.
     function _onUnlock(bytes calldata data) internal returns (bytes memory) {
         (Action action, bytes memory payload) = abi.decode(data, (Action, bytes));
 
@@ -164,18 +171,18 @@ abstract contract AmAmmAuction {
         uint256 requiredRent = _minRequiredRent(poolId);
         if (rent < requiredRent) revert BidTooLow();
 
-        Bid memory challenger = nextBid[poolId];
-        if (challenger.manager != address(0)) {
-            // refund the outgoing challenger in full
-            IERC20(Currency.unwrap(key.currency0)).safeTransfer(challenger.manager, challenger.deposit);
-        }
-
-        IERC20(Currency.unwrap(key.currency0)).safeTransferFrom(sender, address(this), deposit);
-
+        // effects before interactions: state reflects the new bid before either transfer fires,
+        // even though PoolManager's own lock already rules out a reentrant path back in here
+        Bid memory outgoingChallenger = nextBid[poolId];
         nextBid[poolId] = Bid({manager: sender, rent: rent, deposit: deposit, fee: fee});
         nextActivationBlock[poolId] = uint48(block.number) + K;
-
         emit Bid_(poolId, sender, rent, deposit, fee);
+
+        if (outgoingChallenger.manager != address(0)) {
+            // refund the outgoing challenger in full
+            IERC20(Currency.unwrap(key.currency0)).safeTransfer(outgoingChallenger.manager, outgoingChallenger.deposit);
+        }
+        IERC20(Currency.unwrap(key.currency0)).safeTransferFrom(sender, address(this), deposit);
     }
 
     function _doSetFee(PoolKey memory key, address sender, uint24 newFee) internal {
@@ -190,8 +197,8 @@ abstract contract AmAmmAuction {
         PoolId poolId = key.toId();
         _updateAuction(key, poolId);
         if (sender != topBid[poolId].manager) revert NotManager();
-        IERC20(Currency.unwrap(key.currency0)).safeTransferFrom(sender, address(this), amount);
         topBid[poolId].deposit += amount;
+        IERC20(Currency.unwrap(key.currency0)).safeTransferFrom(sender, address(this), amount);
     }
 
     function _doWithdraw(PoolKey memory key, address sender, uint128 amount) internal {
@@ -217,25 +224,30 @@ abstract contract AmAmmAuction {
             uint256 elapsed = block.number - last;
             uint256 rentDue = elapsed * top.rent;
 
+            uint256 donationDue = 0;
+            bool expired = false;
+            address expiredManager = address(0);
+
             if (rentDue >= top.deposit) {
-                // manager's runway ran out: donate whatever remains and clear the seat
-                uint256 remaining = top.deposit;
-                if (remaining > 0) {
-                    _donate(key, remaining);
-                    emit RentAccrued(poolId, remaining);
-                }
-                emit ManagerExpired(poolId, top.manager);
+                // manager's runway ran out: clear the seat, then donate whatever remains
+                donationDue = top.deposit;
+                expired = true;
+                expiredManager = top.manager;
                 delete topBid[poolId];
             } else {
                 // casting to uint128 is safe: this branch is rentDue < top.deposit, and
                 // top.deposit is itself a uint128
                 // forge-lint: disable-next-line(unsafe-typecast)
                 top.deposit -= uint128(rentDue);
-                if (rentDue > 0) {
-                    _donate(key, rentDue);
-                    emit RentAccrued(poolId, rentDue);
-                }
+                donationDue = rentDue;
             }
+
+            // interaction last: state above already reflects the accrual/expiry either way
+            if (donationDue > 0) {
+                _donate(key, donationDue);
+                emit RentAccrued(poolId, donationDue);
+            }
+            if (expired) emit ManagerExpired(poolId, expiredManager);
         }
         lastAccrualBlock[poolId] = uint48(block.number);
 
@@ -243,9 +255,6 @@ abstract contract AmAmmAuction {
         if (challenger.manager != address(0) && block.number >= nextActivationBlock[poolId]) {
             address oldManager = topBid[poolId].manager;
             uint128 leftover = topBid[poolId].deposit;
-            if (leftover > 0 && oldManager != address(0)) {
-                IERC20(Currency.unwrap(key.currency0)).safeTransfer(oldManager, leftover);
-            }
 
             uint48 sinceLastUsurp = uint48(block.number) - lastUsurpBlock[poolId];
             if (lastUsurpBlock[poolId] != 0 && sinceLastUsurp <= cooldownWindow) {
@@ -260,6 +269,12 @@ abstract contract AmAmmAuction {
             lastAccrualBlock[poolId] = uint48(block.number);
 
             emit Usurped(poolId, oldManager, challenger.manager, recentUsurpCount[poolId]);
+
+            // interaction last: the outgoing manager's leftover deposit, refunded only after
+            // every state write above has already landed
+            if (leftover > 0 && oldManager != address(0)) {
+                IERC20(Currency.unwrap(key.currency0)).safeTransfer(oldManager, leftover);
+            }
         }
     }
 
@@ -272,12 +287,18 @@ abstract contract AmAmmAuction {
         uint256 challengerRent = nextBid[poolId].rent;
         if (challengerRent > floor) floor = challengerRent;
 
+        // slither: floor and baseIncrement are compared to 0 only to apply a "round up to a
+        // nominal minimum of 1" floor on our own derived arithmetic, not as a security gate on
+        // an externally-influenced balance — the strict equality here is intentional and safe.
         if (floor == 0) return 1; // no active manager or challenger: any positive rent qualifies
 
         uint256 baseIncrement = (floor * MIN_INCREMENT_BPS) / 10_000;
         if (baseIncrement == 0) baseIncrement = 1;
 
-        uint256 escalation = (baseIncrement * ESCALATION_BPS_PER_REPEAT * recentUsurpCount[poolId]) / 10_000;
+        // escalation is derived from `floor` directly rather than from the already-rounded
+        // `baseIncrement`, and divided once at the end, so its own rounding doesn't compound on
+        // top of baseIncrement's.
+        uint256 escalation = (floor * MIN_INCREMENT_BPS * ESCALATION_BPS_PER_REPEAT * recentUsurpCount[poolId]) / 1e8;
         return floor + baseIncrement + escalation;
     }
 
