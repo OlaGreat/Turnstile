@@ -57,6 +57,25 @@ claim of Sybil-proofness — nobody in this literature has solved that.
 - **Rent is denominated in `currency0` only**, and native ETH is not supported as `currency0` in
   this build (bidders must post ERC-20 deposits).
 
+## Deployed (Sepolia)
+
+| Contract | Address |
+|---|---|
+| **TurnstileHook** | [`0x3862cA6804DFfc5399fC20Cf78ADb0b0C7768181`](https://sepolia.etherscan.io/address/0x3862cA6804DFfc5399fC20Cf78ADb0b0C7768181) |
+| PoolManager (Uniswap, verified against on-chain bytecode selectors before use) | [`0xE03A1074c86CFeDd5C142C4F04F1a1536e203543`](https://sepolia.etherscan.io/address/0xE03A1074c86CFeDd5C142C4F04F1a1536e203543) |
+| Demo Token A | [`0xDE8d74172b4A520053B552e3570a36555d6cfFb5`](https://sepolia.etherscan.io/address/0xDE8d74172b4A520053B552e3570a36555d6cfFb5) |
+| Demo Token B | [`0x2d70FBB65D0489d774FEc7FC4FBce9443F0671cD`](https://sepolia.etherscan.io/address/0x2d70FBB65D0489d774FEc7FC4FBce9443F0671cD) |
+| PoolModifyLiquidityTest | [`0x3C50b7FBDE19FF5e315388Cc25107076079353Fa`](https://sepolia.etherscan.io/address/0x3C50b7FBDE19FF5e315388Cc25107076079353Fa) |
+| PoolSwapTest | [`0xB1efFDf9Fc7C6a893d3521ed240a3DfCeaed26AC`](https://sepolia.etherscan.io/address/0xB1efFDf9Fc7C6a893d3521ed240a3DfCeaed26AC) |
+| Pool ID | `0xd2b17f6dd7b7b15518fa463f1b27e3a82f3789227b43f23c8fdefb579f87cce8` |
+
+Deployed and seeded with liquidity via `script/Deploy.s.sol`:
+```bash
+forge script script/Deploy.s.sol:Deploy --rpc-url $SEPOLIA_RPC_URL --broadcast
+```
+Contract verification on Etherscan is pending (needs an API key) — bytecode can be diffed against
+a local `forge build` in the meantime.
+
 ## Partner integrations
 
 None. This submission stands on the Uniswap-native mechanism itself.
