@@ -61,7 +61,7 @@ claim of Sybil-proofness — nobody in this literature has solved that.
 
 | Contract | Address |
 |---|---|
-| **TurnstileHook** | [`0x3862cA6804DFfc5399fC20Cf78ADb0b0C7768181`](https://sepolia.etherscan.io/address/0x3862cA6804DFfc5399fC20Cf78ADb0b0C7768181) |
+| **TurnstileHook** (source-verified) | [`0x3862cA6804DFfc5399fC20Cf78ADb0b0C7768181`](https://sepolia.etherscan.io/address/0x3862cA6804DFfc5399fC20Cf78ADb0b0C7768181#code) |
 | PoolManager (Uniswap, verified against on-chain bytecode selectors before use) | [`0xE03A1074c86CFeDd5C142C4F04F1a1536e203543`](https://sepolia.etherscan.io/address/0xE03A1074c86CFeDd5C142C4F04F1a1536e203543) |
 | Demo Token A | [`0xDE8d74172b4A520053B552e3570a36555d6cfFb5`](https://sepolia.etherscan.io/address/0xDE8d74172b4A520053B552e3570a36555d6cfFb5) |
 | Demo Token B | [`0x2d70FBB65D0489d774FEc7FC4FBce9443F0671cD`](https://sepolia.etherscan.io/address/0x2d70FBB65D0489d774FEc7FC4FBce9443F0671cD) |
@@ -73,8 +73,13 @@ Deployed and seeded with liquidity via `script/Deploy.s.sol`:
 ```bash
 forge script script/Deploy.s.sol:Deploy --rpc-url $SEPOLIA_RPC_URL --broadcast
 ```
-Contract verification on Etherscan is pending (needs an API key) — bytecode can be diffed against
-a local `forge build` in the meantime.
+Verified via:
+```bash
+forge verify-contract 0x3862cA6804DFfc5399fC20Cf78ADb0b0C7768181 \
+  src/TurnstileHook.sol:TurnstileHook --chain sepolia --etherscan-api-key $ETHERSCAN_API_KEY \
+  --constructor-args $(cast abi-encode "constructor(address,uint48,uint24,uint256,uint24,uint16)" \
+  0xE03A1074c86CFeDd5C142C4F04F1a1536e203543 300 100000 600 3000 10) --watch
+```
 
 ## Partner integrations
 
