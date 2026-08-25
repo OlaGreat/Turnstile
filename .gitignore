@@ -1,8 +1,8 @@
-# Foundry
-cache/
-out/
-broadcast/
-lib/
+# Foundry (repo-root only — frontend/src/lib is unrelated and must stay tracked)
+/cache/
+/out/
+/broadcast/
+/lib/
 
 # Env
 .env

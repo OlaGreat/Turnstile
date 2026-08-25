@@ -1,0 +1,196 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useAccount } from "wagmi";
+import { useAuctionState } from "@/hooks/useAuctionState";
+import { useBid } from "@/hooks/useBid";
+import { usePokeAuction } from "@/hooks/usePokeAuction";
+import { formatToken, blocksToApproxDuration } from "@/lib/format";
+import { DEMO_DEPLOYMENT } from "@/lib/contracts";
+
+const NO_MANAGER = "0x0000000000000000000000000000000000000000";
+
+type Phase = "become-manager" | "usurp-rapidly" | "try-naive" | "bid-escalated" | "throttle-proven";
+
+export function AttackSimulator() {
+  const { isConnected } = useAccount();
+  const deployment = DEMO_DEPLOYMENT;
+  const auction = useAuctionState(deployment);
+  const bid = useBid(deployment);
+  const poke = usePokeAuction(deployment);
+
+  const [naiveAttemptTried, setNaiveAttemptTried] = useState(false);
+
+  const hasManager = auction.topBid.manager !== NO_MANAGER;
+  const hasChallenger = auction.nextBid.manager !== NO_MANAGER;
+  const blocksUntilActivation = hasChallenger && auction.nextActivationBlock > auction.blockNumber
+    ? auction.nextActivationBlock - auction.blockNumber
+    : 0n;
+  const canActivateNow = hasChallenger && blocksUntilActivation === 0n;
+
+  const phase: Phase = useMemo(() => {
+    if (!hasManager) return "become-manager";
+    if (auction.recentUsurpCount === 0) return "usurp-rapidly";
+    if (!naiveAttemptTried) return "try-naive";
+    return "bid-escalated";
+  }, [hasManager, auction.recentUsurpCount, naiveAttemptTried]);
+
+  const naiveIncrement = auction.topBid.rent + (auction.topBid.rent * 1000n) / 10_000n; // the base +10% only
+
+  function attemptNaiveBid() {
+    // writeContract surfaces failures asynchronously via bid.bidStatus.error, not a thrown
+    // exception here — the revert (BidTooLow) shows up reactively once the wallet/node responds.
+    bid.placeBid(naiveIncrement, naiveIncrement * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps);
+    setNaiveAttemptTried(true);
+  }
+
+  return (
+    <section className="space-y-4 rounded-lg border border-amber-900/40 bg-amber-950/10 p-5">
+      <div>
+        <h2 className="text-sm font-medium text-amber-400">Attack simulator — {deployment.label}</h2>
+        <p className="mt-1 text-xs text-neutral-500">
+          Same mechanism as the main deployment, just tuned for a fast live demo: K={deployment.auctionParams.K.toString()} blocks
+          (~{blocksToApproxDuration(deployment.auctionParams.K)}), cooldown={deployment.auctionParams.cooldownWindowBlocks.toString()} blocks.
+          Walks through a rapid repeat-usurpation attempt and shows the throttle reject it.
+        </p>
+      </div>
+
+      {!isConnected && <p className="text-sm text-neutral-500">Connect a wallet to run the simulator.</p>}
+
+      {isConnected && (
+        <ol className="space-y-3">
+          <SimStep
+            active={phase === "become-manager"}
+            done={hasManager}
+            title="1. Become manager"
+            body="Bid to win the empty seat. No throttle applies yet, this is the first activation."
+          >
+            {!hasManager && !hasChallenger && (
+              <SimBidButton
+                label={`Bid ${formatToken(auction.minRequiredRent)} ${deployment.tokenBSymbol}/block`}
+                onClick={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
+                pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading}
+              />
+            )}
+          </SimStep>
+
+          <SimStep
+            active={phase === "usurp-rapidly"}
+            done={auction.recentUsurpCount > 0}
+            title="2. Usurp it again, rapidly"
+            body="A second bid, well within the cooldown window. This one activates normally, but it's now the first 'rapid repeat' — the throttle starts counting."
+          >
+            {phase === "usurp-rapidly" && !hasChallenger && (
+              <SimBidButton
+                label={`Bid ${formatToken(auction.minRequiredRent)} ${deployment.tokenBSymbol}/block`}
+                onClick={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
+                pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading}
+              />
+            )}
+          </SimStep>
+
+          <SimStep
+            active={phase === "try-naive"}
+            done={naiveAttemptTried && !!bid.bidStatus.error}
+            title="3. Try the naive rebid (should fail)"
+            body={`A third rapid attempt at just the standard +10% increment (${formatToken(naiveIncrement)} ${deployment.tokenBSymbol}/block) — ignoring the throttle. This should get rejected.`}
+          >
+            {phase === "try-naive" && !hasChallenger && (
+              <div className="space-y-2">
+                <SimBidButton label="Attempt naive rebid" onClick={attemptNaiveBid} pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading} variant="danger" />
+                {bid.bidStatus.error && (
+                  <p className="rounded border border-red-900 bg-red-950/40 px-3 py-2 text-xs text-red-400">
+                    Rejected: {bid.bidStatus.error.message.split("\n")[0]}
+                  </p>
+                )}
+              </div>
+            )}
+          </SimStep>
+
+          <SimStep
+            active={phase === "bid-escalated"}
+            done={auction.recentUsurpCount > 1}
+            title="4. Bid the escalated amount (should succeed)"
+            body="Same repeat-usurpation pattern, but at the throttle's actual required rent. This one goes through — at a real capital cost."
+          >
+            {phase === "bid-escalated" && !hasChallenger && (
+              <SimBidButton
+                label={`Bid ${formatToken(auction.minRequiredRent)} ${deployment.tokenBSymbol}/block (escalated)`}
+                onClick={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
+                pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading}
+                variant="success"
+              />
+            )}
+          </SimStep>
+        </ol>
+      )}
+
+      {hasChallenger && (
+        <div className="rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs text-neutral-400">
+          Bid placed. Activates in {blocksToApproxDuration(blocksUntilActivation)} ({blocksUntilActivation.toString()} blocks).{" "}
+          {canActivateNow && (
+            <button onClick={() => poke.poke()} disabled={poke.isPending} className="ml-1 underline hover:text-neutral-200">
+              {poke.isPending ? "activating..." : "activate now"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {auction.recentUsurpCount > 1 && (
+        <p className="rounded-md border border-emerald-900 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-400">
+          Throttle proven: {auction.recentUsurpCount} rapid repeat usurpations recorded on-chain. The naive rebid was rejected; only the
+          escalated one landed.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function SimStep({
+  active,
+  done,
+  title,
+  body,
+  children,
+}: {
+  active: boolean;
+  done: boolean;
+  title: string;
+  body: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <li className={`rounded-md border p-3 ${done ? "border-emerald-900 bg-emerald-950/10" : active ? "border-neutral-700 bg-neutral-900" : "border-neutral-850 bg-neutral-950 opacity-50"}`}>
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium text-neutral-200">{title}</span>
+        {done && <span className="text-xs text-emerald-400">done</span>}
+      </div>
+      <p className="mt-1 text-xs text-neutral-500">{body}</p>
+      {children && <div className="mt-2">{children}</div>}
+    </li>
+  );
+}
+
+function SimBidButton({
+  label,
+  onClick,
+  pending,
+  variant = "default",
+}: {
+  label: string;
+  onClick: () => void;
+  pending: boolean;
+  variant?: "default" | "danger" | "success";
+}) {
+  const colors =
+    variant === "danger"
+      ? "bg-red-500 text-red-950"
+      : variant === "success"
+        ? "bg-emerald-500 text-emerald-950"
+        : "bg-neutral-100 text-neutral-900";
+  return (
+    <button onClick={onClick} disabled={pending} className={`rounded-md px-3 py-1.5 text-xs font-medium disabled:opacity-40 ${colors}`}>
+      {pending ? "confirming..." : label}
+    </button>
+  );
+}
