@@ -37,9 +37,10 @@ export function AttackSimulator() {
 
   const naiveIncrement = auction.topBid.rent + (auction.topBid.rent * 1000n) / 10_000n; // the base +10% only
 
-  // every step below needs this: the simulator never asked for allowance before, so its first
-  // real bid attempt fails the same way any unapproved bid would. Gate all four steps on one
-  // approval (sized generously in useBid) instead of checking per-step deposit amounts.
+  // shared across all four steps: they all spend the same token via the same hook, so one
+  // approval (sized generously in useBid) covers the whole sequence. Whichever button the user
+  // clicks first while unapproved becomes the approval click; the others follow automatically
+  // once bid.allowance updates.
   const needsApproval = bid.allowance === 0n;
 
   function attemptNaiveBid() {
@@ -62,21 +63,8 @@ export function AttackSimulator() {
 
       {!isConnected && <p className="text-sm text-neutral-500">Connect a wallet to run the simulator.</p>}
 
-      {isConnected && needsApproval && (
-        <div className="flex items-center justify-between rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2">
-          <p className="text-xs text-neutral-400">
-            One-time approval needed before any of the steps below can bid: the simulator spends {deployment.tokenBSymbol}.
-          </p>
-          <SimBidButton
-            label={`Approve ${deployment.tokenBSymbol}`}
-            onClick={() => bid.approve()}
-            pending={bid.approveStatus.isPending || bid.approveStatus.receipt.isLoading}
-          />
-        </div>
-      )}
-
       {isConnected && (
-        <ol className={`space-y-3 ${needsApproval ? "pointer-events-none opacity-40" : ""}`}>
+        <ol className="space-y-3">
           <SimStep
             active={phase === "become-manager"}
             done={hasManager}
@@ -84,9 +72,12 @@ export function AttackSimulator() {
             body="Bid to win the empty seat. No throttle applies yet, this is the first activation."
           >
             {!hasManager && !hasChallenger && (
-              <SimBidButton
+              <ActionButton
+                needsApproval={needsApproval}
+                onApprove={() => bid.approve()}
+                approvePending={bid.approveStatus.isPending || bid.approveStatus.receipt.isLoading}
                 label={`Bid ${formatToken(auction.minRequiredRent)} ${deployment.tokenBSymbol}/block`}
-                onClick={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
+                onAction={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
                 pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading}
               />
             )}
@@ -99,9 +90,12 @@ export function AttackSimulator() {
             body="A second bid, well within the cooldown window. This one activates normally, but it's now the first 'rapid repeat' — the throttle starts counting."
           >
             {phase === "usurp-rapidly" && !hasChallenger && (
-              <SimBidButton
+              <ActionButton
+                needsApproval={needsApproval}
+                onApprove={() => bid.approve()}
+                approvePending={bid.approveStatus.isPending || bid.approveStatus.receipt.isLoading}
                 label={`Bid ${formatToken(auction.minRequiredRent)} ${deployment.tokenBSymbol}/block`}
-                onClick={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
+                onAction={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
                 pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading}
               />
             )}
@@ -115,7 +109,15 @@ export function AttackSimulator() {
           >
             {phase === "try-naive" && !hasChallenger && (
               <div className="space-y-2">
-                <SimBidButton label="Attempt naive rebid" onClick={attemptNaiveBid} pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading} variant="danger" />
+                <ActionButton
+                  needsApproval={needsApproval}
+                  onApprove={() => bid.approve()}
+                  approvePending={bid.approveStatus.isPending || bid.approveStatus.receipt.isLoading}
+                  label="Attempt naive rebid"
+                  onAction={attemptNaiveBid}
+                  pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading}
+                  variant="danger"
+                />
                 {bid.bidStatus.error && (
                   <p className="rounded border border-red-900 bg-red-950/40 px-3 py-2 text-xs text-red-400">
                     Rejected: {bid.bidStatus.error.message.split("\n")[0]}
@@ -132,9 +134,12 @@ export function AttackSimulator() {
             body="Same repeat-usurpation pattern, but at the throttle's actual required rent. This one goes through — at a real capital cost."
           >
             {phase === "bid-escalated" && !hasChallenger && (
-              <SimBidButton
+              <ActionButton
+                needsApproval={needsApproval}
+                onApprove={() => bid.approve()}
+                approvePending={bid.approveStatus.isPending || bid.approveStatus.receipt.isLoading}
                 label={`Bid ${formatToken(auction.minRequiredRent)} ${deployment.tokenBSymbol}/block (escalated)`}
-                onClick={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
+                onAction={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
                 pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading}
                 variant="success"
               />
@@ -187,6 +192,32 @@ function SimStep({
       {children && <div className="mt-2">{children}</div>}
     </li>
   );
+}
+
+/** Shows "Approve" if the shared allowance hasn't been granted yet, otherwise the real action.
+ * Clicking either is the same slot — there's no separate up-front approval step to click through
+ * first, matching how BidPanel's single button already behaves. */
+function ActionButton({
+  needsApproval,
+  onApprove,
+  approvePending,
+  label,
+  onAction,
+  pending,
+  variant = "default",
+}: {
+  needsApproval: boolean;
+  onApprove: () => void;
+  approvePending: boolean;
+  label: string;
+  onAction: () => void;
+  pending: boolean;
+  variant?: "default" | "danger" | "success";
+}) {
+  if (needsApproval) {
+    return <SimBidButton label="Approve TSB-DEMO" onClick={onApprove} pending={approvePending} />;
+  }
+  return <SimBidButton label={label} onClick={onAction} pending={pending} variant={variant} />;
 }
 
 function SimBidButton({
