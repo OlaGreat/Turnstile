@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { parseUnits } from "viem";
 import { useAccount } from "wagmi";
 import { useAuctionState } from "@/hooks/useAuctionState";
@@ -36,6 +36,14 @@ export function BidPanel({ deployment }: { deployment: Deployment }) {
   const canSubmit = isConnected && rentWei > 0n && !belowMinimum && !aboveMaxFee;
 
   const approvalNeeded = depositWei > 0n && bid.needsApproval(depositWei);
+
+  // otherwise the old input value lingers and gets re-validated against the *new* minimum
+  // (which the just-submitted bid itself raised), showing a confusing "below minimum" error
+  // right next to the success message for a bid that already went through.
+  useEffect(() => {
+    if (bid.bidStatus.receipt.isSuccess) setRentInput("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bid.bidStatus.receipt.isSuccess]);
 
   return (
     <section className="space-y-4 rounded-lg border border-neutral-800 bg-neutral-900/50 p-5">
