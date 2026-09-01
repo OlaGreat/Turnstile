@@ -38,12 +38,16 @@ export function useBid(deployment: Deployment) {
     return (allowance ?? 0n) < depositAmount;
   }
 
-  function approve(depositAmount: bigint) {
+  // approves a large fixed amount rather than the exact deposit needed right now: the Attack
+  // Simulator places several escalating-size bids in sequence, and requiring a fresh approval
+  // before every single one would add avoidable friction (and failure points) to a live demo.
+  // One approval covers the whole flow.
+  function approve() {
     approveWrite.writeContract({
       address: deployment.tokenBAddress,
       abi: erc20Abi,
       functionName: "approve",
-      args: [deployment.hookAddress, depositAmount],
+      args: [deployment.hookAddress, 2n ** 128n - 1n], // max uint128, matching the contract's deposit field width
     });
   }
 

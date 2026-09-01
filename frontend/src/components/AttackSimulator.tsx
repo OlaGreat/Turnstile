@@ -37,6 +37,11 @@ export function AttackSimulator() {
 
   const naiveIncrement = auction.topBid.rent + (auction.topBid.rent * 1000n) / 10_000n; // the base +10% only
 
+  // every step below needs this: the simulator never asked for allowance before, so its first
+  // real bid attempt fails the same way any unapproved bid would. Gate all four steps on one
+  // approval (sized generously in useBid) instead of checking per-step deposit amounts.
+  const needsApproval = bid.allowance === 0n;
+
   function attemptNaiveBid() {
     // writeContract surfaces failures asynchronously via bid.bidStatus.error, not a thrown
     // exception here — the revert (BidTooLow) shows up reactively once the wallet/node responds.
@@ -57,8 +62,21 @@ export function AttackSimulator() {
 
       {!isConnected && <p className="text-sm text-neutral-500">Connect a wallet to run the simulator.</p>}
 
+      {isConnected && needsApproval && (
+        <div className="flex items-center justify-between rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2">
+          <p className="text-xs text-neutral-400">
+            One-time approval needed before any of the steps below can bid: the simulator spends {deployment.tokenBSymbol}.
+          </p>
+          <SimBidButton
+            label={`Approve ${deployment.tokenBSymbol}`}
+            onClick={() => bid.approve()}
+            pending={bid.approveStatus.isPending || bid.approveStatus.receipt.isLoading}
+          />
+        </div>
+      )}
+
       {isConnected && (
-        <ol className="space-y-3">
+        <ol className={`space-y-3 ${needsApproval ? "pointer-events-none opacity-40" : ""}`}>
           <SimStep
             active={phase === "become-manager"}
             done={hasManager}

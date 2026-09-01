@@ -39,10 +39,14 @@ export function BidPanel({ deployment }: { deployment: Deployment }) {
 
   // otherwise the old input value lingers and gets re-validated against the *new* minimum
   // (which the just-submitted bid itself raised), showing a confusing "below minimum" error
-  // right next to the success message for a bid that already went through.
+  // right next to the success message for a bid that already went through. This is a one-shot
+  // reset triggered by an external event (the receipt flipping to confirmed), not a cascading
+  // update loop, so a direct setState here is the intentional, safe case the lint rule allows for.
   useEffect(() => {
-    if (bid.bidStatus.receipt.isSuccess) setRentInput("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (bid.bidStatus.receipt.isSuccess) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRentInput("");
+    }
   }, [bid.bidStatus.receipt.isSuccess]);
 
   return (
@@ -92,7 +96,7 @@ export function BidPanel({ deployment }: { deployment: Deployment }) {
           <p className="text-sm text-neutral-500">Connect a wallet to bid.</p>
         ) : approvalNeeded ? (
           <button
-            onClick={() => bid.approve(depositWei)}
+            onClick={() => bid.approve()}
             disabled={!canSubmit || bid.approveStatus.isPending || bid.approveStatus.receipt.isLoading}
             className="w-full rounded-md bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-900 disabled:opacity-40"
           >
