@@ -2,7 +2,7 @@
 
 import { useAuctionState } from "@/hooks/useAuctionState";
 import { StatCard } from "./StatCard";
-import { formatToken, formatFeeBps, shortenAddress, blocksToApproxDuration } from "@/lib/format";
+import { formatToken, formatFeeBps, shortenAddress, blocksToApproxDuration, EMPTY_VALUE } from "@/lib/format";
 import type { Deployment } from "@/lib/contracts";
 
 const NO_MANAGER = "0x0000000000000000000000000000000000000000";
@@ -22,7 +22,7 @@ export function AuctionDashboard({ deployment }: { deployment: Deployment }) {
   return (
     <section className="space-y-4">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-sm font-medium text-neutral-400">Auction state — {deployment.label}</h2>
+        <h2 className="text-sm font-medium text-neutral-400">Auction state · {deployment.label}</h2>
         <span className="text-xs text-neutral-600">block {state.blockNumber.toString()}</span>
       </div>
 
@@ -34,7 +34,7 @@ export function AuctionDashboard({ deployment }: { deployment: Deployment }) {
         />
         <StatCard
           label="Manager deposit left"
-          value={hasManager ? `${formatToken(state.topBid.deposit)} ${symbol}` : "—"}
+          value={hasManager ? `${formatToken(state.topBid.deposit)} ${symbol}` : EMPTY_VALUE}
           sub={hasManager ? `rent ${formatToken(state.topBid.rent)} ${symbol}/block` : undefined}
         />
         <StatCard
@@ -44,7 +44,7 @@ export function AuctionDashboard({ deployment }: { deployment: Deployment }) {
         />
         <StatCard
           label="Activates in"
-          value={hasChallenger ? blocksToApproxDuration(blocksUntilActivation) : "—"}
+          value={hasChallenger ? blocksToApproxDuration(blocksUntilActivation) : EMPTY_VALUE}
           sub={hasChallenger ? `${blocksUntilActivation.toString()} blocks` : undefined}
         />
       </div>

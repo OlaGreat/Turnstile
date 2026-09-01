@@ -53,7 +53,7 @@ export function AttackSimulator() {
   return (
     <section className="space-y-4 rounded-lg border border-amber-900/40 bg-amber-950/10 p-5">
       <div>
-        <h2 className="text-sm font-medium text-amber-400">Attack simulator — {deployment.label}</h2>
+        <h2 className="text-sm font-medium text-amber-400">Attack simulator · {deployment.label}</h2>
         <p className="mt-1 text-xs text-neutral-500">
           Same mechanism as the main deployment, just tuned for a fast live demo: K={deployment.auctionParams.K.toString()} blocks
           (~{blocksToApproxDuration(deployment.auctionParams.K)}), cooldown={deployment.auctionParams.cooldownWindowBlocks.toString()} blocks.
@@ -87,7 +87,7 @@ export function AttackSimulator() {
             active={phase === "usurp-rapidly"}
             done={auction.recentUsurpCount > 0}
             title="2. Usurp it again, rapidly"
-            body="A second bid, well within the cooldown window. This one activates normally, but it's now the first 'rapid repeat' — the throttle starts counting."
+            body="A second bid, well within the cooldown window. This one activates normally, but it's now the first 'rapid repeat', so the throttle starts counting."
           >
             {phase === "usurp-rapidly" && !hasChallenger && (
               <ActionButton
@@ -105,7 +105,7 @@ export function AttackSimulator() {
             active={phase === "try-naive"}
             done={naiveAttemptTried && !!bid.bidStatus.error}
             title="3. Try the naive rebid (should fail)"
-            body={`A third rapid attempt at just the standard +10% increment (${formatToken(naiveIncrement)} ${deployment.tokenBSymbol}/block) — ignoring the throttle. This should get rejected.`}
+            body={`A third rapid attempt at just the standard +10% increment (${formatToken(naiveIncrement)} ${deployment.tokenBSymbol}/block), ignoring the throttle. This should get rejected.`}
           >
             {phase === "try-naive" && !hasChallenger && (
               <div className="space-y-2">
@@ -131,7 +131,7 @@ export function AttackSimulator() {
             active={phase === "bid-escalated"}
             done={auction.recentUsurpCount > 1}
             title="4. Bid the escalated amount (should succeed)"
-            body="Same repeat-usurpation pattern, but at the throttle's actual required rent. This one goes through — at a real capital cost."
+            body="Same repeat-usurpation pattern, but at the throttle's actual required rent. This one goes through, at a real capital cost."
           >
             {phase === "bid-escalated" && !hasChallenger && (
               <ActionButton

@@ -1,5 +1,8 @@
 import { formatUnits } from "viem";
 
+/** Shown wherever a value is legitimately absent (no manager, no challenger yet, etc.). */
+export const EMPTY_VALUE = "-";
+
 export function formatToken(amount: bigint, decimals = 18, maxDecimals = 4): string {
   const formatted = formatUnits(amount, decimals);
   const [whole, frac] = formatted.split(".");
@@ -13,7 +16,7 @@ export function formatFeeBps(fee: number): string {
 }
 
 export function shortenAddress(addr: string): string {
-  if (addr === "0x0000000000000000000000000000000000000000") return "—";
+  if (addr === "0x0000000000000000000000000000000000000000") return EMPTY_VALUE;
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 }
 

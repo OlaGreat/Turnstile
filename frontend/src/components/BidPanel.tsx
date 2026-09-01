@@ -51,7 +51,7 @@ export function BidPanel({ deployment }: { deployment: Deployment }) {
 
   return (
     <section className="space-y-4 rounded-lg border border-neutral-800 bg-neutral-900/50 p-5">
-      <h2 className="text-sm font-medium text-neutral-400">Place a bid — {deployment.label}</h2>
+      <h2 className="text-sm font-medium text-neutral-400">Place a bid · {deployment.label}</h2>
 
       <div className="space-y-3">
         <label className="block text-sm">
