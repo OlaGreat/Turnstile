@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useAccount, useReadContract, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
 import { turnstileHookAbi } from "@/lib/turnstileHookAbi";
 import { erc20Abi } from "@/lib/erc20Abi";
@@ -26,6 +27,12 @@ export function useBid(deployment: Deployment) {
 
   const bidWrite = useWriteContract();
   const bidReceipt = useWaitForTransactionReceipt({ hash: bidWrite.data });
+
+  // without this, the UI stays stuck on "Approve" after the approval tx confirms — allowance
+  // was never re-read, so needsApproval() keeps returning true against stale data
+  useEffect(() => {
+    if (approveReceipt.isSuccess) refetchAllowance();
+  }, [approveReceipt.isSuccess, refetchAllowance]);
 
   function needsApproval(depositAmount: bigint): boolean {
     return (allowance ?? 0n) < depositAmount;
