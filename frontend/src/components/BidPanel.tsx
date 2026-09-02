@@ -6,7 +6,7 @@ import { useAccount } from "wagmi";
 import { useAuctionState } from "@/hooks/useAuctionState";
 import { useBid } from "@/hooks/useBid";
 import { formatToken } from "@/lib/format";
-import type { Deployment } from "@/lib/contracts";
+import { safeDeposit, type Deployment } from "@/lib/contracts";
 
 export function BidPanel({ deployment }: { deployment: Deployment }) {
   const { isConnected } = useAccount();
@@ -25,7 +25,9 @@ export function BidPanel({ deployment }: { deployment: Deployment }) {
     }
   }, [rentInput]);
 
-  const depositWei = rentWei * deployment.auctionParams.K;
+  const depositWei = safeDeposit(rentWei, deployment.auctionParams.K);
+  // matches the blocks multiplier safeDeposit() actually used, for the explanatory text below
+  const depositBlocks = deployment.auctionParams.K > 50n ? deployment.auctionParams.K : 50n;
 
   // fee input is a percentage string like "0.30" for 0.30%; v4 fee units are 1e6 = 100%,
   // so 0.30% = 3000. parseFloat("0.30") * 10_000 = 3000.
@@ -86,7 +88,11 @@ export function BidPanel({ deployment }: { deployment: Deployment }) {
         </label>
 
         <div className="rounded-md border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs text-neutral-500">
-          Deposit required: {formatToken(depositWei)} {symbol} (rent × K = rent × {deployment.auctionParams.K.toString()} blocks)
+          Deposit required: {formatToken(depositWei)} {symbol} (rent × {depositBlocks.toString()} blocks
+          {depositBlocks > deployment.auctionParams.K
+            ? `, more than the ${deployment.auctionParams.K.toString()}-block minimum for runway against real transaction timing`
+            : ""}
+          )
         </div>
 
         {belowMinimum && <p className="text-xs text-red-400">Rent is below the current minimum required bid.</p>}

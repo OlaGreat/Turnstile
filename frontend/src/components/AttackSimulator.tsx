@@ -6,7 +6,7 @@ import { useAuctionState } from "@/hooks/useAuctionState";
 import { useBid } from "@/hooks/useBid";
 import { usePokeAuction } from "@/hooks/usePokeAuction";
 import { formatToken, blocksToApproxDuration } from "@/lib/format";
-import { DEMO_DEPLOYMENT } from "@/lib/contracts";
+import { DEMO_DEPLOYMENT, safeDeposit } from "@/lib/contracts";
 
 const NO_MANAGER = "0x0000000000000000000000000000000000000000";
 
@@ -53,7 +53,7 @@ export function AttackSimulator() {
   function attemptNaiveBid() {
     // writeContract surfaces failures asynchronously via bid.bidStatus.error, not a thrown
     // exception here — the revert (BidTooLow) shows up reactively once the wallet/node responds.
-    bid.placeBid(naiveIncrement, naiveIncrement * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps);
+    bid.placeBid(naiveIncrement, safeDeposit(naiveIncrement, deployment.auctionParams.K), deployment.auctionParams.defaultFeeBps);
     setNaiveAttemptTried(true);
   }
 
@@ -84,7 +84,7 @@ export function AttackSimulator() {
                 onApprove={() => bid.approve()}
                 approvePending={bid.approveStatus.isPending || bid.approveStatus.receipt.isLoading}
                 label={`Bid ${formatToken(auction.minRequiredRent)} ${deployment.tokenBSymbol}/block`}
-                onAction={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
+                onAction={() => bid.placeBid(auction.minRequiredRent, safeDeposit(auction.minRequiredRent, deployment.auctionParams.K), deployment.auctionParams.defaultFeeBps)}
                 pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading}
               />
             )}
@@ -102,7 +102,7 @@ export function AttackSimulator() {
                 onApprove={() => bid.approve()}
                 approvePending={bid.approveStatus.isPending || bid.approveStatus.receipt.isLoading}
                 label={`Bid ${formatToken(auction.minRequiredRent)} ${deployment.tokenBSymbol}/block`}
-                onAction={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
+                onAction={() => bid.placeBid(auction.minRequiredRent, safeDeposit(auction.minRequiredRent, deployment.auctionParams.K), deployment.auctionParams.defaultFeeBps)}
                 pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading}
               />
             )}
@@ -146,7 +146,7 @@ export function AttackSimulator() {
                 onApprove={() => bid.approve()}
                 approvePending={bid.approveStatus.isPending || bid.approveStatus.receipt.isLoading}
                 label={`Bid ${formatToken(auction.minRequiredRent)} ${deployment.tokenBSymbol}/block (escalated)`}
-                onAction={() => bid.placeBid(auction.minRequiredRent, auction.minRequiredRent * deployment.auctionParams.K, deployment.auctionParams.defaultFeeBps)}
+                onAction={() => bid.placeBid(auction.minRequiredRent, safeDeposit(auction.minRequiredRent, deployment.auctionParams.K), deployment.auctionParams.defaultFeeBps)}
                 pending={bid.bidStatus.isPending || bid.bidStatus.receipt.isLoading}
                 variant="success"
               />

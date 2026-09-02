@@ -28,6 +28,19 @@ export interface Deployment {
   };
 }
 
+// The contract only requires deposit >= rent * K, but that's exactly enough to cover K blocks of
+// rent and not one block more. On a fast demo deployment (K=1), that leaves zero buffer: any real
+// transaction latency between actions (every click is its own block or more) fully depletes the
+// deposit and expires the manager mid-sequence, silently resetting the auction back to its empty
+// starting state and defeating the whole demo. Always providing at least this many blocks of
+// runway, regardless of how small K is, avoids that without needing a different K.
+const MIN_SAFE_DEPOSIT_BLOCKS = 50n;
+
+export function safeDeposit(rent: bigint, K: bigint): bigint {
+  const blocks = K > MIN_SAFE_DEPOSIT_BLOCKS ? K : MIN_SAFE_DEPOSIT_BLOCKS;
+  return rent * blocks;
+}
+
 // The canonical submission deployment (script/Deploy.s.sol) — production-realistic parameters.
 // See the repo README for PoolManager verification details.
 export const MAIN_DEPLOYMENT: Deployment = {
@@ -60,25 +73,29 @@ export const MAIN_DEPLOYMENT: Deployment = {
 // (~12s, the practical minimum) and a 30-block (~6min) cooldown window, instead of the ~1hr/~2hr
 // production values above, so the full "usurp, usurp again rapidly, get throttled" sequence fits
 // comfortably in a short video with room to narrate each step. Same contract code, same
-// on-chain guarantees, just faster to demo. This is the third such deployment (see CHANGELOG);
-// the earlier two are superseded (one after a UI race-condition fix, one after this frontend fix)
-// but still reachable on-chain if ever needed for reference.
+// on-chain guarantees, just faster to demo. This is the fourth such deployment (see CHANGELOG);
+// the earlier three are superseded (a UI race-condition fix, then a discovery that K=1's
+// bare-minimum deposit gets consumed by ordinary transaction latency and expires the manager
+// mid-sequence, fixed by safeDeposit() providing real runway) but still reachable on-chain if
+// ever needed for reference. This one has been driven through the full 4-step sequence via cast,
+// with deliberate ~40s gaps between actions, and verified correct end to end before handing back
+// for a live recording.
 export const DEMO_DEPLOYMENT: Deployment = {
   label: "Demo (fast, K=1)",
-  hookAddress: "0x8DDa336667189A25Fa5434984c1e1Bac4eDEc181",
-  tokenBAddress: "0x3Ca2132ed76B1e0d177A8faa329081F7b7Fd69Da",
-  tokenAAddress: "0xf71c6C0a995378C0B2A147C1Dc22a54AF40aFf24",
+  hookAddress: "0x91D3aefe0A9C722B87869d26fc896438300d8181",
+  tokenBAddress: "0x40BBa18696a8FFfF18bAA357FF27257D634de857",
+  tokenAAddress: "0xc1f34Fc06527b708bEC311Ab06f7AD37384d16Dd",
   tokenBSymbol: "TSB-DEMO",
   tokenASymbol: "TSA-DEMO",
-  modifyLiquidityRouterAddress: "0x21A28D728a733149852aA12f0165E644f4B3aa06",
-  swapRouterAddress: "0x7166ba11B707e35C9591764850aE61c0477dc1B7",
-  poolId: "0x6ce9e08eda37d8cc1021f362f80f59da478d88c532f6dac87324308a2dc8347e",
+  modifyLiquidityRouterAddress: "0xB4C3f980A5a4d96A49c1D740E00269675844182C",
+  swapRouterAddress: "0x3CCD928a19bd50ec0295d6b1aFeAF48CB4E5BFD6",
+  poolId: "0xbc033254d588ef97520084e532834410c993d2ddd1886362c13938a6dddf2cc4",
   poolKey: {
-    currency0: "0x3Ca2132ed76B1e0d177A8faa329081F7b7Fd69Da",
-    currency1: "0xf71c6C0a995378C0B2A147C1Dc22a54AF40aFf24",
+    currency0: "0x40BBa18696a8FFfF18bAA357FF27257D634de857",
+    currency1: "0xc1f34Fc06527b708bEC311Ab06f7AD37384d16Dd",
     fee: 0x800000,
     tickSpacing: 60,
-    hooks: "0x8DDa336667189A25Fa5434984c1e1Bac4eDEc181",
+    hooks: "0x91D3aefe0A9C722B87869d26fc896438300d8181",
   },
   auctionParams: {
     K: 1n,
