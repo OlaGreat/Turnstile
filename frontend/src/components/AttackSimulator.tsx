@@ -10,7 +10,14 @@ import { DEMO_DEPLOYMENT } from "@/lib/contracts";
 
 const NO_MANAGER = "0x0000000000000000000000000000000000000000";
 
-type Phase = "become-manager" | "usurp-rapidly" | "try-naive" | "bid-escalated" | "throttle-proven";
+// "throttle-active" covers steps 3 and 4 together, deliberately: they used to be split into
+// separate phases gated by a `naiveAttemptTried` flag that flipped the instant step 3's button
+// was clicked, before the transaction even reached the wallet. That raced ahead of the actual
+// on-chain result, hiding step 3's content (including its rejection message) the moment it was
+// clicked, so the failure was never visible. Now both steps are simply available together once
+// the real precondition (a repeat usurpation has happened) is true, and neither's visibility
+// depends on whether the other has been attempted.
+type Phase = "become-manager" | "usurp-rapidly" | "throttle-active";
 
 export function AttackSimulator() {
   const { isConnected } = useAccount();
@@ -19,6 +26,7 @@ export function AttackSimulator() {
   const bid = useBid(deployment);
   const poke = usePokeAuction(deployment);
 
+  // tracked only for the step-3 checkmark/rejection message, never for hiding step 3 or 4
   const [naiveAttemptTried, setNaiveAttemptTried] = useState(false);
 
   const hasManager = auction.topBid.manager !== NO_MANAGER;
@@ -31,9 +39,8 @@ export function AttackSimulator() {
   const phase: Phase = useMemo(() => {
     if (!hasManager) return "become-manager";
     if (auction.recentUsurpCount === 0) return "usurp-rapidly";
-    if (!naiveAttemptTried) return "try-naive";
-    return "bid-escalated";
-  }, [hasManager, auction.recentUsurpCount, naiveAttemptTried]);
+    return "throttle-active";
+  }, [hasManager, auction.recentUsurpCount]);
 
   const naiveIncrement = auction.topBid.rent + (auction.topBid.rent * 1000n) / 10_000n; // the base +10% only
 
@@ -102,12 +109,12 @@ export function AttackSimulator() {
           </SimStep>
 
           <SimStep
-            active={phase === "try-naive"}
+            active={phase === "throttle-active" && auction.recentUsurpCount === 1}
             done={naiveAttemptTried && !!bid.bidStatus.error}
             title="3. Try the naive rebid (should fail)"
             body={`A third rapid attempt at just the standard +10% increment (${formatToken(naiveIncrement)} ${deployment.tokenBSymbol}/block), ignoring the throttle. This should get rejected.`}
           >
-            {phase === "try-naive" && !hasChallenger && (
+            {phase === "throttle-active" && !hasChallenger && (
               <div className="space-y-2">
                 <ActionButton
                   needsApproval={needsApproval}
@@ -128,12 +135,12 @@ export function AttackSimulator() {
           </SimStep>
 
           <SimStep
-            active={phase === "bid-escalated"}
+            active={phase === "throttle-active" && auction.recentUsurpCount >= 1}
             done={auction.recentUsurpCount > 1}
             title="4. Bid the escalated amount (should succeed)"
             body="Same repeat-usurpation pattern, but at the throttle's actual required rent. This one goes through, at a real capital cost."
           >
-            {phase === "bid-escalated" && !hasChallenger && (
+            {phase === "throttle-active" && !hasChallenger && (
               <ActionButton
                 needsApproval={needsApproval}
                 onApprove={() => bid.approve()}

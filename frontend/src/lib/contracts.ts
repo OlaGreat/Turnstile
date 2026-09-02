@@ -59,7 +59,8 @@ export const MAIN_DEPLOYMENT: Deployment = {
 // A SEPARATE deployment (script/DeployDemo.s.sol) tuned for live demo recording: K=5 blocks
 // (~1min) and a 20-block (~4min) cooldown window, instead of the ~1hr/~2hr production values
 // above, so the full "usurp, usurp again rapidly, get throttled" sequence fits in a couple of
-// real minutes. Same contract code, same on-chain guarantees — just faster to demo.
+// real minutes. Same contract code, same on-chain guarantees — just faster to demo. Redeployed
+// fresh here to pick up the safeDeposit() fix and clear leftover state from earlier live testing.
 export const DEMO_DEPLOYMENT: Deployment = {
   label: "Demo (fast, K=5)",
   hookAddress: "0xB060e9F82697d7e8A0641899B4E181B5A7F38181",
