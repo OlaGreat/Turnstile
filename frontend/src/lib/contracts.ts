@@ -28,6 +28,19 @@ export interface Deployment {
   };
 }
 
+// The contract only requires deposit >= rent * K, but that's exactly enough to cover K blocks of
+// rent and not one block more. On a fast demo deployment (K=1), that leaves zero buffer: any real
+// transaction latency between actions (every click is its own block or more) fully depletes the
+// deposit and expires the manager mid-sequence, silently resetting the auction back to its empty
+// starting state and defeating the whole demo. Always providing at least this many blocks of
+// runway, regardless of how small K is, avoids that without needing a different K.
+const MIN_SAFE_DEPOSIT_BLOCKS = 50n;
+
+export function safeDeposit(rent: bigint, K: bigint): bigint {
+  const blocks = K > MIN_SAFE_DEPOSIT_BLOCKS ? K : MIN_SAFE_DEPOSIT_BLOCKS;
+  return rent * blocks;
+}
+
 // The canonical submission deployment (script/Deploy.s.sol) — production-realistic parameters.
 // See the repo README for PoolManager verification details.
 export const MAIN_DEPLOYMENT: Deployment = {
