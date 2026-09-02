@@ -56,31 +56,33 @@ export const MAIN_DEPLOYMENT: Deployment = {
   },
 };
 
-// A SEPARATE deployment (script/DeployDemo.s.sol) tuned for live demo recording: K=5 blocks
-// (~1min) and a 20-block (~4min) cooldown window, instead of the ~1hr/~2hr production values
-// above, so the full "usurp, usurp again rapidly, get throttled" sequence fits in a couple of
-// real minutes. Same contract code, same on-chain guarantees — just faster to demo.
+// A SEPARATE deployment (script/DeployDemo.s.sol) tuned for live demo recording: K=1 block
+// (~12s, the practical minimum) and a 30-block (~6min) cooldown window, instead of the ~1hr/~2hr
+// production values above, so the full "usurp, usurp again rapidly, get throttled" sequence fits
+// comfortably in a short video with room to narrate each step. Same contract code, same
+// on-chain guarantees, just faster to demo. This is the second such deployment (see CHANGELOG);
+// the first (K=5) is superseded but still reachable on-chain if ever needed for reference.
 export const DEMO_DEPLOYMENT: Deployment = {
-  label: "Demo (fast, K=5)",
-  hookAddress: "0xB060e9F82697d7e8A0641899B4E181B5A7F38181",
-  tokenBAddress: "0x8a15e689c082d2FA07d3258FeC2ab5a85138172e",
-  tokenAAddress: "0xE0281802CEdAAddF77A429A2c3cFA7a6942d394E",
+  label: "Demo (fast, K=1)",
+  hookAddress: "0x81636F50F2bf65f9e9D2914C153f1aFF330fc181",
+  tokenBAddress: "0xa378BdF8E151425eFeE355eC1a281bB2b3CA9eAa",
+  tokenAAddress: "0xB5Bd9b152Ed29D45fa4331D1C7dB6FA5b3e2C831",
   tokenBSymbol: "TSB-DEMO",
   tokenASymbol: "TSA-DEMO",
-  modifyLiquidityRouterAddress: "0x617adD34Fbe8Ed4326019B00741D02f7a7D85040",
-  swapRouterAddress: "0x4241055B6e89fF1cA209fFe6bdF27E701Aba683b",
-  poolId: "0x602a3b7a3658b887deea33475b068c760c732f35e9a84d1df4c5e4061c2972d9",
+  modifyLiquidityRouterAddress: "0xE9D7DF6DE46ad2DEB131BA9679B7EFC253F9E297",
+  swapRouterAddress: "0x2E9D454C73FCD1d89c205263f6477eccD7d2abef",
+  poolId: "0xf7cf0d4d9400593d5112b5e7cbd7fcb53706cac36cb07ec0be486a4f6b7a24f1",
   poolKey: {
-    currency0: "0x8a15e689c082d2FA07d3258FeC2ab5a85138172e",
-    currency1: "0xE0281802CEdAAddF77A429A2c3cFA7a6942d394E",
+    currency0: "0xa378BdF8E151425eFeE355eC1a281bB2b3CA9eAa",
+    currency1: "0xB5Bd9b152Ed29D45fa4331D1C7dB6FA5b3e2C831",
     fee: 0x800000,
     tickSpacing: 60,
-    hooks: "0xB060e9F82697d7e8A0641899B4E181B5A7F38181",
+    hooks: "0x81636F50F2bf65f9e9D2914C153f1aFF330fc181",
   },
   auctionParams: {
-    K: 5n,
+    K: 1n,
     maxFeeBps: 100_000,
-    cooldownWindowBlocks: 20n,
+    cooldownWindowBlocks: 30n,
     defaultFeeBps: 3000,
     withdrawalFeeBps: 10,
   },

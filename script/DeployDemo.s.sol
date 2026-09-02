@@ -20,10 +20,12 @@ import {TurnstileHook} from "../src/TurnstileHook.sol";
 /// than production use. The real deployment uses K=300 (~1hr activation delay) and a ~2hr
 /// cooldown window, which is correct for mainnet but makes a live on-camera demo of the
 /// escalation throttle impractical within a short video. This script deploys the identical
-/// contract with K=5 (~1min) and a 20-block (~4min) cooldown window instead, so the full
-/// "usurp, usurp again rapidly, get throttled" sequence fits in a couple of minutes of real time.
+/// contract with K=1 (~12s, one block, the practical minimum: K=0 would set the minimum deposit
+/// to rent*0=0, so a manager's deposit would be depleted the instant any block passed) and a
+/// 30-block (~6min) cooldown window, giving comfortable room to narrate each step on camera
+/// without the cooldown lapsing before the naive-rebid step is reached.
 ///
-/// This is NOT the canonical submission deployment — see README for that one. Token names are
+/// This is NOT the canonical submission deployment, see README for that one. Token names are
 /// suffixed "-DEMO" so the two are never confused on a block explorer.
 ///
 /// Usage (Sepolia):
@@ -35,9 +37,9 @@ contract DeployDemo is Script {
     address constant CREATE2_DEPLOYER = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
 
     // --- demo-tuned auction parameters (compare to script/Deploy.s.sol's production values) ---
-    uint48 constant K = 5; // ~1 minute activation delay at 12s blocks
+    uint48 constant K = 1; // ~12 seconds, one block, the practical minimum (see note above)
     uint24 constant MAX_FEE = 100_000; // 10% manager fee cap, same as production
-    uint256 constant COOLDOWN_WINDOW = 20; // ~4 minutes: repeat usurpations within this window escalate
+    uint256 constant COOLDOWN_WINDOW = 30; // ~6 minutes: repeat usurpations within this window escalate
     uint24 constant DEFAULT_FEE = 3000; // 0.30%, applies while no manager is active
     uint16 constant WITHDRAWAL_FEE_BPS = 10; // 0.10%, paid to the active manager on LP removal
 
@@ -115,7 +117,7 @@ contract DeployDemo is Script {
         vm.stopBroadcast();
 
         console2.log("--- Demo deployment summary ---");
-        console2.log("Hook (demo, K=5/cooldown=20):", address(hook));
+        console2.log("Hook (demo, K=1/cooldown=30):", address(hook));
         console2.log("Token A:", address(tokenA));
         console2.log("Token B:", address(tokenB));
         console2.log("ModifyLiquidityRouter:", address(modifyLiquidityRouter));
