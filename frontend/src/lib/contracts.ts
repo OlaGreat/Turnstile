@@ -60,24 +60,25 @@ export const MAIN_DEPLOYMENT: Deployment = {
 // (~12s, the practical minimum) and a 30-block (~6min) cooldown window, instead of the ~1hr/~2hr
 // production values above, so the full "usurp, usurp again rapidly, get throttled" sequence fits
 // comfortably in a short video with room to narrate each step. Same contract code, same
-// on-chain guarantees, just faster to demo. This is the second such deployment (see CHANGELOG);
-// the first (K=5) is superseded but still reachable on-chain if ever needed for reference.
+// on-chain guarantees, just faster to demo. This is the third such deployment (see CHANGELOG);
+// the earlier two are superseded (one after a UI race-condition fix, one after this frontend fix)
+// but still reachable on-chain if ever needed for reference.
 export const DEMO_DEPLOYMENT: Deployment = {
   label: "Demo (fast, K=1)",
-  hookAddress: "0x81636F50F2bf65f9e9D2914C153f1aFF330fc181",
-  tokenBAddress: "0xa378BdF8E151425eFeE355eC1a281bB2b3CA9eAa",
-  tokenAAddress: "0xB5Bd9b152Ed29D45fa4331D1C7dB6FA5b3e2C831",
+  hookAddress: "0x8DDa336667189A25Fa5434984c1e1Bac4eDEc181",
+  tokenBAddress: "0x3Ca2132ed76B1e0d177A8faa329081F7b7Fd69Da",
+  tokenAAddress: "0xf71c6C0a995378C0B2A147C1Dc22a54AF40aFf24",
   tokenBSymbol: "TSB-DEMO",
   tokenASymbol: "TSA-DEMO",
-  modifyLiquidityRouterAddress: "0xE9D7DF6DE46ad2DEB131BA9679B7EFC253F9E297",
-  swapRouterAddress: "0x2E9D454C73FCD1d89c205263f6477eccD7d2abef",
-  poolId: "0xf7cf0d4d9400593d5112b5e7cbd7fcb53706cac36cb07ec0be486a4f6b7a24f1",
+  modifyLiquidityRouterAddress: "0x21A28D728a733149852aA12f0165E644f4B3aa06",
+  swapRouterAddress: "0x7166ba11B707e35C9591764850aE61c0477dc1B7",
+  poolId: "0x6ce9e08eda37d8cc1021f362f80f59da478d88c532f6dac87324308a2dc8347e",
   poolKey: {
-    currency0: "0xa378BdF8E151425eFeE355eC1a281bB2b3CA9eAa",
-    currency1: "0xB5Bd9b152Ed29D45fa4331D1C7dB6FA5b3e2C831",
+    currency0: "0x3Ca2132ed76B1e0d177A8faa329081F7b7Fd69Da",
+    currency1: "0xf71c6C0a995378C0B2A147C1Dc22a54AF40aFf24",
     fee: 0x800000,
     tickSpacing: 60,
-    hooks: "0x81636F50F2bf65f9e9D2914C153f1aFF330fc181",
+    hooks: "0x8DDa336667189A25Fa5434984c1e1Bac4eDEc181",
   },
   auctionParams: {
     K: 1n,
