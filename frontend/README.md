@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Turnstile frontend
 
-## Getting Started
+Next.js + wagmi v2 + RainbowKit. Two panels, both talking to real Sepolia deployments of
+[`TurnstileHook`](../src/TurnstileHook.sol) — see the [repo root README](../README.md) for what the
+contract does and why.
 
-First, run the development server:
+- **Auction dashboard** — the production-tuned deployment (`K=300`). Live state, a bid panel.
+- **Attack simulator** — a faster-tuned deployment (`K=5`) that walks through the rent-velocity
+  throttle step by step: win the seat, win it again rapidly, watch a naive rebid revert, then
+  watch the actual escalated bid succeed. Calls the real contract at every step.
+
+## Running locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
+cp .env.local.example .env.local   # public Sepolia RPC works out of the box
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`.env.local` holds two variables, both `NEXT_PUBLIC_`-prefixed (visible client-side, nothing
+secret in either):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Required | Notes |
+|---|---|---|
+| `NEXT_PUBLIC_SEPOLIA_RPC_URL` | Yes | A public endpoint works for the demo; use a dedicated one for reliability if you have one you're fine exposing publicly |
+| `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | No | Free from [cloud.reown.com](https://cloud.reown.com), enables mobile wallet QR-connect. Without it, injected wallets (MetaMask, etc.) still work |
 
-## Learn More
+## Structure
 
-To learn more about Next.js, take a look at the following resources:
+- `src/lib/contracts.ts` — deployment addresses and ABI-adjacent config for both the main and
+  demo deployments, plus `safeDeposit()`, a helper that always sizes a bid's deposit with real
+  runway rather than the contract's bare `rent * K` minimum.
+- `src/hooks/` — `useAuctionState`, `useBid`, `usePokeAuction`: the on-chain read/write logic.
+- `src/components/` — `AuctionDashboard`, `BidPanel`, `AttackSimulator`, and shared UI.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deploying
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Deploy from this directory (set the project's Root Directory to `frontend` if importing the whole
+repo into Vercel or a similar host) with the same two environment variables above. Nothing in this
+app needs a private key or server-side secret — everything reads the chain directly from the
+browser.
