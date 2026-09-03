@@ -63,7 +63,7 @@ export function AttackSimulator() {
         <h2 className="text-sm font-medium text-amber-400">Attack simulator · {deployment.label}</h2>
         <p className="mt-1 text-xs text-neutral-500">
           Same mechanism as the main deployment, just tuned for a fast live demo: K={deployment.auctionParams.K.toString()} blocks
-          (~{blocksToApproxDuration(deployment.auctionParams.K)}), cooldown={deployment.auctionParams.cooldownWindowBlocks.toString()} blocks.
+          ({blocksToApproxDuration(deployment.auctionParams.K)}), cooldown={deployment.auctionParams.cooldownWindowBlocks.toString()} blocks.
           Walks through a rapid repeat-usurpation attempt and shows the throttle reject it.
         </p>
       </div>

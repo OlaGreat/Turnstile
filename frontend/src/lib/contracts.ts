@@ -29,11 +29,11 @@ export interface Deployment {
 }
 
 // The contract only requires deposit >= rent * K, but that's exactly enough to cover K blocks of
-// rent and not one block more. On a fast demo deployment (K=1), that leaves zero buffer: any real
-// transaction latency between actions (every click is its own block or more) fully depletes the
-// deposit and expires the manager mid-sequence, silently resetting the auction back to its empty
-// starting state and defeating the whole demo. Always providing at least this many blocks of
-// runway, regardless of how small K is, avoids that without needing a different K.
+// rent and not one block more. With a small K, that leaves little to no buffer: any real
+// transaction latency between actions (every click is its own block or more) can deplete the
+// deposit and expire the manager mid-sequence, silently resetting the auction back to its empty
+// starting state. Always providing at least this many blocks of runway, regardless of how small
+// K is, avoids that without needing a larger K.
 const MIN_SAFE_DEPOSIT_BLOCKS = 50n;
 
 export function safeDeposit(rent: bigint, K: bigint): bigint {
@@ -76,20 +76,20 @@ export const MAIN_DEPLOYMENT: Deployment = {
 // fresh here to pick up the safeDeposit() fix and clear leftover state from earlier live testing.
 export const DEMO_DEPLOYMENT: Deployment = {
   label: "Demo (fast, K=5)",
-  hookAddress: "0xB060e9F82697d7e8A0641899B4E181B5A7F38181",
-  tokenBAddress: "0x8a15e689c082d2FA07d3258FeC2ab5a85138172e",
-  tokenAAddress: "0xE0281802CEdAAddF77A429A2c3cFA7a6942d394E",
-  tokenBSymbol: "TSB-DEMO",
-  tokenASymbol: "TSA-DEMO",
-  modifyLiquidityRouterAddress: "0x617adD34Fbe8Ed4326019B00741D02f7a7D85040",
-  swapRouterAddress: "0x4241055B6e89fF1cA209fFe6bdF27E701Aba683b",
-  poolId: "0x602a3b7a3658b887deea33475b068c760c732f35e9a84d1df4c5e4061c2972d9",
+  hookAddress: "0x93793E341A1684d5be27db9ff503b9723F5DC181",
+  tokenBAddress: "0x4ea9ce37983871227E2ceC5658101020519Ce86f",
+  tokenAAddress: "0xDC751A845e37a949bC491C790CEE6C347E72e4b9",
+  tokenBSymbol: "TSA-DEMO",
+  tokenASymbol: "TSB-DEMO",
+  modifyLiquidityRouterAddress: "0xBA471D09F78f401C6f065B7BC402D87ADe81183f",
+  swapRouterAddress: "0x07cB1631861C8cf2A73F220818830A3B61edcf64",
+  poolId: "0xba0f32b79c970a0d795811063c94a605d1724b61e96242761718911b09a1ac09",
   poolKey: {
-    currency0: "0x8a15e689c082d2FA07d3258FeC2ab5a85138172e",
-    currency1: "0xE0281802CEdAAddF77A429A2c3cFA7a6942d394E",
+    currency0: "0x4ea9ce37983871227E2ceC5658101020519Ce86f",
+    currency1: "0xDC751A845e37a949bC491C790CEE6C347E72e4b9",
     fee: 0x800000,
     tickSpacing: 60,
-    hooks: "0xB060e9F82697d7e8A0641899B4E181B5A7F38181",
+    hooks: "0x93793E341A1684d5be27db9ff503b9723F5DC181",
   },
   auctionParams: {
     K: 5n,
