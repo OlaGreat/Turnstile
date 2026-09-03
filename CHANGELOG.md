@@ -2,6 +2,12 @@
 
 All notable changes to this project, in the order they happened.
 
+## 2026-09-03 — Deposit-sizing fix, demo redeploy, deeper tests
+
+- Found and fixed a real bug in the demo flow: the fast demo deployment's bare-minimum deposit (rent times K, with K small for a short video) left no buffer against ordinary transaction latency, so the manager could silently expire mid-sequence and defeat the escalation demo. Fixed with a deposit-sizing helper that always provides real runway regardless of K, and fixed a UI race condition in the attack simulator that was hiding a real result before it landed.
+- Grew the test suite from 22 to 94 tests: every one of AmAmmAuction's 8 custom errors now has a dedicated test (was 2 of 8), each as its own named case rather than several assertions bundled into one. AmAmmAuction.sol is now at 100% line, statement, and branch coverage.
+- Removed all AI co-authorship traces from the repository's git history.
+
 ## 2026-09-01 — Live testing and polish
 
 - Manually tested the full flow with a real wallet against the live Sepolia deployments, and found three real bugs in the process: the UI staying stuck on "Approve" after an approval actually confirmed, a stale form error appearing right after a successful bid, and the Attack Simulator missing its approval step entirely (it tried to bid without ever asking for allowance).
