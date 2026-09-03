@@ -14,6 +14,7 @@ import {HookMiner} from "v4-periphery/test/shared/HookMiner.sol";
 
 import {TurnstileHook} from "../src/TurnstileHook.sol";
 import {BaseHook} from "../src/BaseHook.sol";
+import {BareHook} from "./harness/BareHook.sol";
 
 /// @notice BaseHook.sol sat at 15% coverage with real security-relevant paths untested: the
 /// onlyPoolManager gate on every IHooks entry point, the constructor's on-chain address
@@ -105,6 +106,36 @@ contract HookAccessControlTest is Test, Deployers {
         hook.beforeAddLiquidity(stranger, key, LIQUIDITY_PARAMS, bytes(""));
     }
 
+    function test_afterInitialize_revertsWithHookNotImplemented() public {
+        vm.prank(address(manager));
+        vm.expectRevert(BaseHook.HookNotImplemented.selector);
+        hook.afterInitialize(stranger, key, 0, 0);
+    }
+
+    function test_afterAddLiquidity_revertsWithHookNotImplemented() public {
+        vm.prank(address(manager));
+        vm.expectRevert(BaseHook.HookNotImplemented.selector);
+        hook.afterAddLiquidity(stranger, key, LIQUIDITY_PARAMS, BalanceDelta.wrap(0), BalanceDelta.wrap(0), bytes(""));
+    }
+
+    function test_beforeRemoveLiquidity_revertsWithHookNotImplemented() public {
+        vm.prank(address(manager));
+        vm.expectRevert(BaseHook.HookNotImplemented.selector);
+        hook.beforeRemoveLiquidity(stranger, key, REMOVE_LIQUIDITY_PARAMS, bytes(""));
+    }
+
+    function test_beforeDonate_revertsWithHookNotImplemented() public {
+        vm.prank(address(manager));
+        vm.expectRevert(BaseHook.HookNotImplemented.selector);
+        hook.beforeDonate(stranger, key, 0, 0, bytes(""));
+    }
+
+    function test_afterDonate_revertsWithHookNotImplemented() public {
+        vm.prank(address(manager));
+        vm.expectRevert(BaseHook.HookNotImplemented.selector);
+        hook.afterDonate(stranger, key, 0, 0, bytes(""));
+    }
+
     // --- the exact declared permission set ---
 
     function test_getHookPermissions_onlyBeforeSwapAndRemoveLiquidityDeltaAreSet() public view {
@@ -149,5 +180,34 @@ contract HookAccessControlTest is Test, Deployers {
         assertEq(hook.defaultFee(), DEFAULT_FEE);
         assertEq(hook.withdrawalFeeBps(), 0);
         assertEq(address(hook.poolManager()), address(manager));
+    }
+
+    // --- BaseHook's own default _beforeSwap/_afterRemoveLiquidity, unreachable through
+    // TurnstileHook specifically since it overrides both ---
+
+    function test_bareHook_beforeSwapDefault_revertsWithHookNotImplemented() public {
+        bytes memory constructorArgs = abi.encode(manager);
+        (address hookAddress, bytes32 salt) =
+            HookMiner.find(address(this), 0, type(BareHook).creationCode, constructorArgs);
+        BareHook bare = new BareHook{salt: salt}(IPoolManager(address(manager)));
+        assertEq(address(bare), hookAddress, "bare hook address/flags mismatch");
+
+        vm.prank(address(manager));
+        vm.expectRevert(BaseHook.HookNotImplemented.selector);
+        bare.beforeSwap(stranger, key, IPoolManager.SwapParams(true, -1, 0), bytes(""));
+    }
+
+    function test_bareHook_afterRemoveLiquidityDefault_revertsWithHookNotImplemented() public {
+        bytes memory constructorArgs = abi.encode(manager);
+        (address hookAddress, bytes32 salt) =
+            HookMiner.find(address(this), 0, type(BareHook).creationCode, constructorArgs);
+        BareHook bare = new BareHook{salt: salt}(IPoolManager(address(manager)));
+        assertEq(address(bare), hookAddress, "bare hook address/flags mismatch");
+
+        vm.prank(address(manager));
+        vm.expectRevert(BaseHook.HookNotImplemented.selector);
+        bare.afterRemoveLiquidity(
+            stranger, key, REMOVE_LIQUIDITY_PARAMS, BalanceDelta.wrap(0), BalanceDelta.wrap(0), bytes("")
+        );
     }
 }
